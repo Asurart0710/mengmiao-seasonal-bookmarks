@@ -1,17 +1,22 @@
-@font-face {
-  font-family: "NotoSerifSC";
-  src: url("./assets/fonts/NotoSerifSC.ttf") format("truetype");
-  font-weight: 200 900;
-  font-style: normal;
-  font-display: swap;
-}
+/* Desktop-only webfont fallback (checks local OS CJK fonts first; mobile <=860px uses zero-download native Songti SC / PingFang SC / Noto Serif CJK, saving 30.8 MB!) */
+@media (min-width: 861px) {
+  @font-face {
+    font-family: "NotoSerifSC";
+    src: local("Noto Serif CJK SC"), local("Source Han Serif SC"), local("Songti SC"), local("STSong"),
+         url("./assets/fonts/NotoSerifSC.ttf") format("truetype");
+    font-weight: 200 900;
+    font-style: normal;
+    font-display: swap;
+  }
 
-@font-face {
-  font-family: "MiSans";
-  src: url("./assets/fonts/MiSansRegular.otf") format("opentype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
+  @font-face {
+    font-family: "MiSans";
+    src: local("MiSans"), local("PingFang SC"), local("HarmonyOS Sans SC"), local("Microsoft YaHei"),
+         url("./assets/fonts/MiSansRegular.otf") format("opentype");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
 }
 
 :root {
@@ -26,10 +31,10 @@
   --ivory-dim: #7c705f;
 
   /* 100% Upright Normative Mainland Simplified Chinese Font Stack (国标板正规范简体) */
-  --font-display: "NotoSerifSC", "Songti SC", "SimSun", serif;
-  --font-lishu: "NotoSerifSC", "Songti SC", serif;
-  --font-editorial: "NotoSerifSC", "MiSans", "Microsoft YaHei", sans-serif;
-  --font-thin-serif: "MiSans", "NotoSerifSC", "Microsoft YaHei", sans-serif;
+  --font-display: "NotoSerifSC", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --font-lishu: "NotoSerifSC", "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  --font-editorial: "NotoSerifSC", "Songti SC", "PingFang SC", "MiSans", "Microsoft YaHei", sans-serif;
+  --font-thin-serif: "MiSans", "PingFang SC", "HarmonyOS Sans SC", "NotoSerifSC", "Microsoft YaHei", sans-serif;
   --font-mono: "Consolas", "SFMono-Regular", monospace;
 }
 
@@ -565,8 +570,8 @@ html.is-mobile-device .hud-ruler-right {
 }
 
 .kv-jinshi-seal-wrap {
-  width: 56px;
-  height: 76px;
+  width: 62px;
+  height: 84px;
   margin-top: 2px;
   padding: 3px;
   background: rgba(244, 236, 224, 0.92);
@@ -1218,9 +1223,9 @@ html.is-mobile-device .hud-ruler-right {
 }
 
 .dc-jinshi-seal {
-  width: 44px;
-  height: 60px;
-  padding: 2px;
+  width: 54px;
+  height: 80px;
+  padding: 3px;
   background: rgba(244, 236, 224, 0.94);
   border-radius: 2px;
   object-fit: contain;
@@ -1770,7 +1775,7 @@ html.is-mobile-device .hud-ruler-right {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
     padding: 3px 10px;
     gap: 6px;
     white-space: nowrap;
@@ -1801,8 +1806,8 @@ html.is-mobile-device .hud-ruler-right {
   }
 
   .dc-jinshi-seal {
-    width: 32px;
-    height: 44px;
+    width: 38px;
+    height: 56px;
   }
 
   .dc-eyebrow-row,

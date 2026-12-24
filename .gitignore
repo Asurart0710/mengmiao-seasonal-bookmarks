@@ -1,6 +1,8 @@
 # Exclude offline-only / draft build artifacts from web deployment (keeps local copies intact!)
 assets/*bookmark*.png
 assets/bookmarks_textures.js
+assets/bookmarks_v2_bundle.js
+assets/bgm_bundle.js
 assets/fonts/RyuminUltra.otf
 assets/fonts/SeibiReishoB.ttf
 assets/fonts/TsukushiMinchoM.ttf

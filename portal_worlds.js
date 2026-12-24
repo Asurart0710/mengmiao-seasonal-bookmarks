@@ -412,12 +412,12 @@
   // =========================================================================
   function heightCanvasToNormalCanvas(hCv, strength) {
     const w = hCv.width, h = hCv.height;
-    const hCtx = hCv.getContext("2d");
-    const src = hCtx.getImageData(0, 0, w, h).data;
-
     const nCv = document.createElement("canvas");
     nCv.width = w; nCv.height = h;
     const nCtx = nCv.getContext("2d");
+    const hCtx = hCv.getContext("2d");
+    if (!nCtx || !hCtx) return nCv;
+    const src = hCtx.getImageData(0, 0, w, h).data;
     const dstImg = nCtx.createImageData(w, h);
     const dst = dstImg.data;
 
@@ -456,9 +456,11 @@
   }
 
   function buildBlindEmbossedBacksideMaps(item, sealImg) {
-    // Full 1:1 Native Print Resolution (800 x 2400) so Close-Up Inspection ("细致把玩") renders razor-sharp calligraphy & seal grain!
-    const w = 800, h = 2400;
-    const S = 1.0;
+    // Adaptive resolution: 480x1440 on mobile (saves 64% iOS WebKit Canvas RAM while staying retina-crisp on 390px screens),
+    // full 800x2400 native print resolution on desktop!
+    const isMob = document.documentElement.classList.contains("is-mobile-device") || window.innerWidth <= 860;
+    const S = isMob ? 0.6 : 1.0;
+    const w = Math.round(800 * S), h = Math.round(2400 * S);
 
     const colCv = document.createElement("canvas");
     colCv.width = w; colCv.height = h;
@@ -471,6 +473,11 @@
     const rghCv = document.createElement("canvas");
     rghCv.width = w; rghCv.height = h;
     const rctx = rghCv.getContext("2d");
+
+    if (!ctx || !bctx || !rctx) {
+      const fallbackTex = new THREE.Texture();
+      return { colTex: fallbackTex, normalTex: fallbackTex, roughTex: fallbackTex };
+    }
 
     ctx.scale(S, S);
     bctx.scale(S, S);
@@ -580,13 +587,16 @@
     ctx.restore();
 
     if (sealImg) {
-      const sx = 136, sy = 1986, sw = 102, sh = 154;
+      const sx = 114, sy = 1954, sw = 138, sh = 208;
       ctx.drawImage(sealImg, sx, sy, sw, sh);
       bctx.fillStyle = "rgb(96,96,96)";
       bctx.fillRect(sx + 2, sy + 2, sw - 4, sh - 4);
     }
 
     const normalCv = heightCanvasToNormalCanvas(hgtCv, 1.2);
+    // Immediately release temporary height canvas backing store to conserve iOS WebKit Canvas memory!
+    hgtCv.width = 1;
+    hgtCv.height = 1;
 
     const colTex = new THREE.CanvasTexture(colCv);
     colTex.encoding = THREE.sRGBEncoding;

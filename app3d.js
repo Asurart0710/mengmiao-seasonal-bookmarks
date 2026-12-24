@@ -2,7 +2,7 @@
   "use strict";
 
   const DATA = window.MENGMIAO_V2_DATA;
-  const BUNDLE = window.MENGMIAO_V2_BUNDLE;
+  const BUNDLE = window.MENGMIAO_V2_BUNDLE || window.MENGMIAO_WEB_MANIFEST || {};
   const AUDIO = window.MengmiaoAudio;
   const PORTAL3D = window.MengmiaoPortal3D;
 
@@ -134,32 +134,187 @@
     requestAnimationFrame(step);
   }
 
-  function preloadAllBundleImages(onDone) {
-    const keys = Object.keys(BUNDLE);
-    let count = 0;
-    keys.forEach((k) => {
+  const FALLBACK_IMG_CANVAS = (function () {
+    const c = document.createElement("canvas");
+    c.width = 4;
+    c.height = 4;
+    const cx = c.getContext("2d");
+    if (cx) {
+      cx.fillStyle = "#181614";
+      cx.fillRect(0, 0, 4, 4);
+    }
+    return c;
+  })();
+
+  const TIER1_KEYS = [
+    "loading_gold",
+    "loading_full",
+    "seal_hero",
+    "full_spring",
+    "full_summer",
+    "full_autumn",
+    "full_winter",
+    "petal_spring_0", "petal_spring_1", "petal_spring_2",
+    "petal_summer_0", "petal_summer_1", "petal_summer_2",
+    "petal_autumn_0", "petal_autumn_1", "petal_autumn_2",
+    "petal_winter_0", "petal_winter_1", "petal_winter_2"
+  ];
+
+  const imageLoadPromises = {};
+  const loadQueue = [];
+  let activeImageLoads = 0;
+  const MAX_CONCURRENT_IMAGE_LOADS = 6;
+  let threeStageInitialized = false;
+
+  function onAssetImageReady(k, img) {
+    images[k] = img;
+    if (textures[k]) {
+      textures[k].image = img;
+      textures[k].needsUpdate = true;
+    }
+    if (k === "seal_hero" && kvHeroSealImg && BUNDLE["seal_hero"]) {
+      kvHeroSealImg.src = BUNDLE["seal_hero"];
+    }
+  }
+
+  function pumpImageLoadQueue() {
+    while (activeImageLoads < MAX_CONCURRENT_IMAGE_LOADS && loadQueue.length > 0) {
+      const job = loadQueue.shift();
+      if (images[job.key]) {
+        job.resolve(images[job.key]);
+        continue;
+      }
+      const src = BUNDLE[job.key];
+      if (!src) {
+        onAssetImageReady(job.key, FALLBACK_IMG_CANVAS);
+        job.resolve(FALLBACK_IMG_CANVAS);
+        continue;
+      }
+
+      activeImageLoads++;
+      let settled = false;
       const img = new Image();
-      img.onload = () => {
-        images[k] = img;
-        count++;
-        if (count === keys.length) onDone();
+      img.decoding = "async";
+
+      const finish = (resultImg) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timerId);
+        activeImageLoads = Math.max(0, activeImageLoads - 1);
+        onAssetImageReady(job.key, resultImg);
+        job.resolve(resultImg);
+        pumpImageLoadQueue();
       };
-      img.src = BUNDLE[k];
+
+      const timerId = setTimeout(() => {
+        finish(FALLBACK_IMG_CANVAS);
+      }, 11000);
+
+      img.onload = () => finish(img);
+      img.onerror = () => finish(FALLBACK_IMG_CANVAS);
+      img.src = src;
+    }
+  }
+
+  function requestAssetKey(k, highPriority) {
+    if (images[k]) return Promise.resolve(images[k]);
+    if (imageLoadPromises[k]) {
+      if (highPriority) {
+        const idx = loadQueue.findIndex((j) => j.key === k);
+        if (idx > 0) {
+          const [job] = loadQueue.splice(idx, 1);
+          loadQueue.unshift(job);
+        }
+      }
+      return imageLoadPromises[k];
+    }
+    imageLoadPromises[k] = new Promise((resolve) => {
+      const job = { key: k, resolve };
+      if (highPriority) loadQueue.unshift(job);
+      else loadQueue.push(job);
+      pumpImageLoadQueue();
+    });
+    return imageLoadPromises[k];
+  }
+
+  function getSeasonRequiredKeys(idx) {
+    const item = DATA[idx];
+    if (!item) return [];
+    const sk = item.key;
+    const prevKey = DATA[(idx + DATA.length - 1) % DATA.length].key;
+    const nextKey = DATA[(idx + 1) % DATA.length].key;
+    return [
+      "book_stack",
+      "book_cover",
+      `full_${sk}`,
+      `card_${sk}`,
+      `matte_${sk}`,
+      `sky_${sk}`,
+      `scene_${sk}`,
+      `sway_${sk}`,
+      `sprigM_${sk}`,
+      `sprigN_${sk}`,
+      `seal_${sk}`,
+      `bookL_${sk}`,
+      `bookR_${sk}`,
+      `card_${prevKey}`,
+      `card_${nextKey}`
+    ];
+  }
+
+  function areKeysLoaded(keyList) {
+    for (let i = 0; i < keyList.length; i++) {
+      if (BUNDLE[keyList[i]] && !images[keyList[i]]) return false;
+    }
+    return true;
+  }
+
+  function ensureKeysLoaded(keyList, highPriority, onProgress) {
+    const valid = keyList.filter((k) => !!BUNDLE[k]);
+    if (valid.length === 0 || areKeysLoaded(valid)) {
+      if (onProgress) onProgress(valid.length, valid.length);
+      return Promise.resolve();
+    }
+    let doneCount = 0;
+    const total = valid.length;
+    return Promise.all(
+      valid.map((k) =>
+        requestAssetKey(k, highPriority).then((res) => {
+          doneCount++;
+          if (onProgress) onProgress(doneCount, total);
+          return res;
+        })
+      )
+    );
+  }
+
+  function startBackgroundTier2Streaming() {
+    const tier1Set = new Set(TIER1_KEYS);
+    // Order Tier-2 smartly: Season 0 first, then Season 1, 2, 3 so whichever bookmark is tapped first is ready!
+    const orderedTier2 = ["book_stack", "book_cover"];
+    DATA.forEach((it) => {
+      ["card", "matte", "scene", "sky", "sway", "sprigM", "sprigN", "seal", "bookL", "bookR"].forEach((p) => {
+        orderedTier2.push(`${p}_${it.key}`);
+      });
+    });
+    Object.keys(BUNDLE).forEach((k) => {
+      if (!tier1Set.has(k) && orderedTier2.indexOf(k) === -1) orderedTier2.push(k);
+    });
+    orderedTier2.forEach((k) => {
+      if (!tier1Set.has(k)) requestAssetKey(k, false);
     });
   }
 
   // =========================================================================
-  // 2. STAGE 0: GILDED LINEWORK LOADING -> 4-SLICE STAGGERED SHUTTER EXIT
+  // 2. STAGE 0: LIVE STREAMING PROGRESS -> GILDED LINEWORK -> 4-SLICE SHUTTER EXIT
   // =========================================================================
   function runLoadingSequence(onComplete) {
     const ctx = loadingCanvas.getContext("2d");
-    let w = (loadingCanvas.width = window.innerWidth);
-    let h = (loadingCanvas.height = window.innerHeight);
+    const capScale = window.innerWidth > 1440 ? 1440 / window.innerWidth : 1.0;
+    let w = (loadingCanvas.width = Math.max(320, Math.round(window.innerWidth * capScale)));
+    let h = (loadingCanvas.height = Math.max(320, Math.round(window.innerHeight * capScale)));
 
-    const goldImg = images["loading_gold"];
-    const fullImg = images["loading_full"];
-
-    const sparks = Array.from({ length: 80 }, () => ({
+    const sparks = Array.from({ length: 72 }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
       r: Math.random() * 1.8 + 0.5,
@@ -168,11 +323,26 @@
       a: Math.random() * 0.8 + 0.2
     }));
 
-    const state = { progress: 0 };
+    const state = { progress: 1 };
+    let realLoadedRatio = 0.04;
+    let tier1Finished = false;
+    let exitStarted = false;
     let animActive = true;
+    const bootStartMs = performance.now();
+    const MIN_SHOW_MS = 1750;
+
+    // Immediately begin streaming Tier-1 first-screen WebP assets (~2.4 MB total) with live per-file progress!
+    requestAssetKey("loading_gold", true);
+    requestAssetKey("loading_full", true);
+    ensureKeysLoaded(TIER1_KEYS, true, (loaded, total) => {
+      realLoadedRatio = total > 0 ? loaded / total : 1.0;
+    }).then(() => {
+      realLoadedRatio = 1.0;
+      tier1Finished = true;
+    });
 
     function drawCover(targetCtx, img, alpha) {
-      if (!img) return;
+      if (!targetCtx || !img || !img.width || img === FALLBACK_IMG_CANVAS) return;
       const ir = img.width / img.height;
       const sr = w / h;
       let dw = w, dh = h, dx = 0, dy = 0;
@@ -189,108 +359,142 @@
       targetCtx.restore();
     }
 
+    function finishAndShutterExit() {
+      if (exitStarted) return;
+      exitStarted = true;
+      ldNum.textContent = "100";
+      ldTrackFill.style.width = "100%";
+
+      const sliceEls = loadingSlicesWrap.querySelectorAll(".ld-slice");
+      const sw = Math.ceil(w / 4);
+      sliceEls.forEach((sl, idx) => {
+        const scv = sl.querySelector("canvas");
+        if (!scv) return;
+        scv.width = sw;
+        scv.height = h;
+        const sctx = scv.getContext("2d");
+        if (sctx && ctx) {
+          sctx.drawImage(loadingCanvas, idx * sw, 0, sw, h, 0, 0, sw, h);
+        }
+      });
+
+      loadingSlicesWrap.style.display = "flex";
+      loadingCanvas.style.display = "none";
+      // Free main loadingCanvas backing store immediately before Three.js allocates WebGL buffers!
+      loadingCanvas.width = 1;
+      loadingCanvas.height = 1;
+      animActive = false;
+      loadingHud.style.opacity = "0";
+
+      onComplete();
+
+      gsap.to(sliceEls, {
+        yPercent: (i) => (i % 2 === 0 ? -105 : 105),
+        duration: 0.85,
+        stagger: 0.055,
+        ease: "expo.inOut",
+        onComplete: () => {
+          loadingScreen.style.display = "none";
+          // Free all 4 shutter slice canvas backing stores (reclaims ~35-45 MB on iOS WebKit!)
+          sliceEls.forEach((sl) => {
+            const scv = sl.querySelector("canvas");
+            if (scv) {
+              scv.width = 1;
+              scv.height = 1;
+            }
+          });
+        }
+      });
+    }
+
     function renderFrame() {
       if (!animActive) return;
-      ctx.fillStyle = "#08080a";
-      ctx.fillRect(0, 0, w, h);
 
-      const p = state.progress;
-      const linePhase = Math.min(1, p / 56);
-      const inkPhase = Math.max(0, (p - 42) / 58);
+      const elapsed = performance.now() - bootStartMs;
+      const timePacePct = Math.min(100, (elapsed / MIN_SHOW_MS) * 100);
+      const netCapPct = tier1Finished ? 100 : Math.min(96, Math.max(3, realLoadedRatio * 96));
+      const desiredPct = Math.min(timePacePct, netCapPct);
+      state.progress += (desiredPct - state.progress) * (tier1Finished ? 0.22 : 0.14);
+      if (tier1Finished && elapsed >= MIN_SHOW_MS && state.progress > 98.6) {
+        state.progress = 100;
+      }
 
-      if (linePhase > 0.01) {
-        ctx.save();
-        const curR = Math.hypot(w, h) * 0.58 * Math.pow(linePhase, 0.8);
-        ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.5, curR, 0, Math.PI * 2);
-        ctx.clip();
-        drawCover(ctx, goldImg, Math.min(1, linePhase * 1.25));
-        ctx.restore();
+      const val = Math.max(1, Math.min(100, Math.round(state.progress)));
+      ldNum.textContent = String(val).padStart(3, "0");
+      ldTrackFill.style.width = `${state.progress.toFixed(1)}%`;
+      if (val > 50) {
+        ldStatusText.textContent = "水墨丹青浸染重檐翠瓦 · 四时镜中画卷就绪";
+      }
 
-        if (linePhase < 0.99) {
+      if (ctx) {
+        ctx.fillStyle = "#08080a";
+        ctx.fillRect(0, 0, w, h);
+
+        const p = state.progress;
+        const linePhase = Math.min(1, p / 56);
+        const inkPhase = Math.max(0, (p - 42) / 58);
+        const goldImg = images["loading_gold"];
+        const fullImg = images["loading_full"];
+
+        if (linePhase > 0.01) {
+          const curR = Math.hypot(w, h) * 0.58 * Math.pow(linePhase, 0.8);
+          if (goldImg && goldImg !== FALLBACK_IMG_CANVAS) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.5, curR, 0, Math.PI * 2);
+            ctx.clip();
+            drawCover(ctx, goldImg, Math.min(1, linePhase * 1.25));
+            ctx.restore();
+          }
+
+          if (linePhase < 0.99) {
+            ctx.save();
+            ctx.strokeStyle = `rgba(232, 199, 132, ${(1 - linePhase) * 0.72})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.5, curR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        if (inkPhase > 0.01 && fullImg && fullImg !== FALLBACK_IMG_CANVAS) {
           ctx.save();
-          ctx.strokeStyle = `rgba(232, 199, 132, ${(1 - linePhase) * 0.72})`;
-          ctx.lineWidth = 1.2;
+          const inkR = Math.hypot(w, h) * 0.62 * Math.pow(inkPhase, 0.88);
           ctx.beginPath();
-          ctx.arc(w * 0.5, h * 0.5, curR, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(w * 0.5, h * 0.5, inkR, 0, Math.PI * 2);
+          ctx.clip();
+          drawCover(ctx, fullImg, Math.min(0.94, inkPhase * 1.06));
           ctx.restore();
         }
+
+        const vg = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.18, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
+        vg.addColorStop(0, "rgba(8,8,10,0)");
+        vg.addColorStop(1, "rgba(8,8,10,0.78)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.fillStyle = "#e8c784";
+        sparks.forEach((sp) => {
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          if (sp.y < 0) sp.y = h;
+          ctx.globalAlpha = sp.a * 0.55;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
       }
 
-      if (inkPhase > 0.01) {
-        ctx.save();
-        const inkR = Math.hypot(w, h) * 0.62 * Math.pow(inkPhase, 0.88);
-        ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.5, inkR, 0, Math.PI * 2);
-        ctx.clip();
-        drawCover(ctx, fullImg, Math.min(0.94, inkPhase * 1.06));
-        ctx.restore();
+      if (tier1Finished && state.progress >= 99.8) {
+        finishAndShutterExit();
+        return;
       }
-
-      const vg = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.18, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
-      vg.addColorStop(0, "rgba(8,8,10,0)");
-      vg.addColorStop(1, "rgba(8,8,10,0.78)");
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, w, h);
-
-      ctx.fillStyle = "#e8c784";
-      sparks.forEach((sp) => {
-        sp.x += sp.vx;
-        sp.y += sp.vy;
-        if (sp.y < 0) sp.y = h;
-        ctx.globalAlpha = sp.a * 0.55;
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
-
       requestAnimationFrame(renderFrame);
     }
 
     renderFrame();
-
-    gsap.to(state, {
-      progress: 100,
-      duration: 2.35,
-      ease: "power2.inOut",
-      onUpdate: () => {
-        const val = Math.round(state.progress);
-        ldNum.textContent = String(val).padStart(3, "0");
-        ldTrackFill.style.width = `${state.progress}%`;
-        if (val > 50) {
-          ldStatusText.textContent = "水墨丹青浸染重檐翠瓦 · 四时镜中画卷就绪";
-        }
-      },
-      onComplete: () => {
-        const sliceEls = loadingSlicesWrap.querySelectorAll(".ld-slice");
-        const sw = Math.ceil(w / 4);
-        sliceEls.forEach((sl, idx) => {
-          const scv = sl.querySelector("canvas");
-          scv.width = sw;
-          scv.height = h;
-          scv.getContext("2d").drawImage(loadingCanvas, idx * sw, 0, sw, h, 0, 0, sw, h);
-        });
-
-        loadingSlicesWrap.style.display = "flex";
-        loadingCanvas.style.display = "none";
-        animActive = false;
-        loadingHud.style.opacity = "0";
-
-        onComplete();
-
-        gsap.to(sliceEls, {
-          yPercent: (i) => (i % 2 === 0 ? -105 : 105),
-          duration: 0.88,
-          stagger: 0.055,
-          ease: "expo.inOut",
-          onComplete: () => {
-            loadingScreen.style.display = "none";
-          }
-        });
-      }
-    });
   }
 
   // =========================================================================
@@ -864,19 +1068,46 @@
     return s;
   }
 
+  function makeBoundImageTexture(key, isLinear, maxAniso) {
+    const srcImg = images[key] || FALLBACK_IMG_CANVAS;
+    const t = new THREE.Texture(srcImg);
+    if (!isLinear) {
+      t.encoding = THREE.sRGBEncoding;
+    }
+    if (maxAniso) t.anisotropy = maxAniso;
+    t.needsUpdate = true;
+    textures[key] = t;
+    return t;
+  }
+
+  function ensureBacksideMaps(idx) {
+    const cm = cardMaterialsCache[idx];
+    if (!cm) return null;
+    if (!cm.backCol) {
+      const item = DATA[idx];
+      const backMaps = PORTAL3D.buildBlindEmbossedBacksideMaps(item, images[`seal_${item.key}`]);
+      cm.backCol = backMaps.colTex;
+      cm.backNormal = backMaps.normalTex;
+      cm.backRough = backMaps.roughTex;
+    }
+    return cm;
+  }
+
   function initThreeStage() {
+    if (threeStageInitialized) return;
+    threeStageInitialized = true;
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
     camera.position.set(0, 0, cardZoomZ);
 
     renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileDeviceMode(),
       alpha: true,
       stencil: true,
       powerPreference: "high-performance"
     });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDeviceMode() ? 1.65 : 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.NoToneMapping; // Preserves 100% pure unshifted watercolor colors!
     webglContainer.appendChild(renderer.domElement);
@@ -905,45 +1136,35 @@
       const sk = typeToSeasonKey[pt];
       const arr = [];
       for (let v = 0; v < 3; v++) {
-        const im = images[`petal_${sk}_${v}`];
-        if (im) {
-          const t = new THREE.CanvasTexture(im);
-          t.encoding = THREE.sRGBEncoding;
-          t.anisotropy = maxAniso;
-          arr.push(t);
+        const key = `petal_${sk}_${v}`;
+        if (BUNDLE[key] || images[key]) {
+          arr.push(makeBoundImageTexture(key, false, maxAniso));
         }
       }
       particleTexMap[pt] = arr.length ? arr : [createParticleSpriteTexture(pt)];
     });
 
-    textures.book_stack = new THREE.CanvasTexture(images["book_stack"]);
-    textures.book_stack.encoding = THREE.sRGBEncoding;
+    makeBoundImageTexture("book_stack", false, maxAniso);
     textures.book_stack.wrapS = textures.book_stack.wrapT = THREE.RepeatWrapping;
     textures.book_stack.repeat.set(2, 1);
 
-    textures.book_cover = new THREE.CanvasTexture(images["book_cover"]);
-    textures.book_cover.encoding = THREE.sRGBEncoding;
+    makeBoundImageTexture("book_cover", false, maxAniso);
     textures.book_cover.wrapS = textures.book_cover.wrapT = THREE.RepeatWrapping;
     textures.book_cover.repeat.set(3, 4);
 
     DATA.forEach((item, idx) => {
       ["full", "card", "matte", "sky", "scene", "sway", "sprigM", "sprigN", "bookL", "bookR"].forEach((prefix) => {
         const key = `${prefix}_${item.key}`;
-        if (!images[key]) return;
-        const t = new THREE.CanvasTexture(images[key]);
-        if (prefix !== "sway") {
-          t.encoding = THREE.sRGBEncoding;
-        }
-        t.anisotropy = maxAniso;
-        textures[key] = t;
+        if (!BUNDLE[key] && !images[key]) return;
+        makeBoundImageTexture(key, prefix === "sway", maxAniso);
       });
-      const backMaps = PORTAL3D.buildBlindEmbossedBacksideMaps(item, images[`seal_${item.key}`]);
+      // Backside 2D Canvas maps are built LAZILY on first flip (saves 117.2 MB of iOS WebKit Canvas RAM at startup!)
       cardMaterialsCache[idx] = {
         cTex: textures[`card_${item.key}`],
         matteTex: textures[`matte_${item.key}`],
-        backCol: backMaps.colTex,
-        backNormal: backMaps.normalTex,
-        backRough: backMaps.roughTex
+        backCol: null,
+        backNormal: null,
+        backRough: null
       };
     });
 
@@ -1040,12 +1261,13 @@
 
     const cm0 = cardMaterialsCache[0];
     cardBackMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
       map: cm0.backCol,
       normalMap: cm0.backNormal,
       normalScale: new THREE.Vector2(1.65, 1.65),
       roughnessMap: cm0.backRough,
-      roughness: 1.0,
-      metalness: 0.28,
+      roughness: 0.95,
+      metalness: 0.24,
       side: THREE.FrontSide,
       transparent: true,
       opacity: 1
@@ -1440,10 +1662,12 @@
     cardFrontMatteMat.map = cm.matteTex;
     cardFrontMatteMat.needsUpdate = true;
 
-    cardBackMat.map = cm.backCol;
-    cardBackMat.normalMap = cm.backNormal;
-    cardBackMat.roughnessMap = cm.backRough;
-    cardBackMat.needsUpdate = true;
+    if (cm.backCol) {
+      cardBackMat.map = cm.backCol;
+      cardBackMat.normalMap = cm.backNormal;
+      cardBackMat.roughnessMap = cm.backRough;
+      cardBackMat.needsUpdate = true;
+    }
 
     portalWorlds.forEach((w, wIdx) => {
       w.visible = wIdx === idx;
@@ -1580,6 +1804,24 @@
   // 6. SEAMLESS WATERCOLOR TRANSITION -> PURE WATERCOLOR MIRROR-WORLD!
   // =========================================================================
   function enterBookmarkFromPanorama(idx, clickedColEl) {
+    // Request iOS 13+ gyroscope permission & wake audio synchronously inside the user's direct tap gesture!
+    requestMobileGyroPermissionIfNeeded();
+    const item = DATA[idx];
+    if (AUDIO && AUDIO.setSeasonAmbience) {
+      AUDIO.setSeasonAmbience(item.key, true);
+    }
+
+    initThreeStage();
+    const reqKeys = getSeasonRequiredKeys(idx);
+    if (!areKeysLoaded(reqKeys)) {
+      appState = "TRANSITION";
+      ensureKeysLoaded(reqKeys, true).then(() => {
+        appState = "HOME";
+        enterBookmarkFromPanorama(idx, clickedColEl);
+      });
+      return;
+    }
+
     appState = "TRANSITION";
     activeIdx = idx;
     gsap.killTweensOf(flipAnimState);
@@ -1603,13 +1845,6 @@
     curTiltX = 0.0;
     parallaxActiveBlend = 0.0;
 
-    // Request iOS 13+ gyroscope permission cleanly inside user's bookmark tap gesture!
-    requestMobileGyroPermissionIfNeeded();
-
-    const item = DATA[idx];
-    if (AUDIO && AUDIO.setSeasonAmbience) {
-      AUDIO.setSeasonAmbience(item.key, true);
-    }
     AUDIO.playSmokeWhoosh(0, item.key);
     const rect = clickedColEl.getBoundingClientRect();
     const zHandOff = Z_FRONT_BASE + 0.005;
@@ -1712,6 +1947,16 @@
   // =========================================================================
   function switchSeasonInDetail(stepDir) {
     if (appState !== "DETAIL") return;
+    const nextTargetIdx = (activeIdx + stepDir + DATA.length) % DATA.length;
+    const reqKeys = getSeasonRequiredKeys(nextTargetIdx);
+    if (!areKeysLoaded(reqKeys)) {
+      appState = "TRANSITION";
+      ensureKeysLoaded(reqKeys, true).then(() => {
+        appState = "DETAIL";
+        switchSeasonInDetail(stepDir);
+      });
+      return;
+    }
     exitInspectMode(true);
     appState = "TRANSITION";
 
@@ -2134,6 +2379,15 @@
     const btnFlipCardEl = document.getElementById("btn-flip-card");
     btnFlipCardEl.addEventListener("click", () => {
       if (appState !== "DETAIL") return;
+      if (!isFlipped) {
+        const cmFlip = ensureBacksideMaps(activeIdx);
+        if (cmFlip && cmFlip.backCol) {
+          cardBackMat.map = cmFlip.backCol;
+          cardBackMat.normalMap = cmFlip.backNormal;
+          cardBackMat.roughnessMap = cmFlip.backRough;
+          cardBackMat.needsUpdate = true;
+        }
+      }
       isFlipped = !isFlipped;
       btnFlipCardEl.classList.toggle("is-active", isFlipped);
       const flbl = btnFlipCardEl.querySelector(".btn-editorial-text");
@@ -2571,21 +2825,27 @@
   }
 
   // =========================================================================
-  // BOOTSTRAP
+  // BOOTSTRAP (Instant Mobile-Safe Streaming Boot: <250KB JS -> Live 001..100% Tier-1 -> Lazy WebGL & Backside!)
   // =========================================================================
   initSplitStaggerTitle();
-  preloadAllBundleImages(() => {
-    buildHomePanorama();
-    initThreeStage();
-    bindEvents();
-    animate();
+  bindEvents();
+  animate();
 
-    runLoadingSequence(() => {
-      appState = "HOME";
-      playHomeEntranceChoreography();
-      if (AUDIO && AUDIO.isEnabled()) {
-        AUDIO.startBgmSeamlessLoop();
+  runLoadingSequence(() => {
+    buildHomePanorama();
+    appState = "HOME";
+    playHomeEntranceChoreography();
+    if (AUDIO && AUDIO.isEnabled()) {
+      AUDIO.startBgmSeamlessLoop();
+    }
+    // Start streaming Tier-2 3D textures quietly in background & warm up WebGL after loading canvases are freed!
+    startBackgroundTier2Streaming();
+    setTimeout(() => {
+      try {
+        initThreeStage();
+      } catch (err) {
+        console.warn("Deferred WebGL stage init:", err);
       }
-    });
+    }, 140);
   });
 })();
