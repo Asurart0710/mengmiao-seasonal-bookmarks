@@ -17,13 +17,16 @@
         var docEl = document.documentElement;
         docEl.classList.toggle("is-mobile-device", isMob);
         docEl.classList.toggle("is-desktop-device", !isMob);
+        var isClassic = !!(window.MENGMIAO_FORCE_CLASSIC || /[?&]edition=classic\b/i.test(window.location.search || ""));
+        docEl.classList.toggle("is-classic-edition", isClassic);
+        docEl.classList.toggle("is-minimal-edition", !isClassic);
       }
       syncDeviceMode();
       window.addEventListener("resize", syncDeviceMode);
       window.addEventListener("orientationchange", syncDeviceMode);
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=124" />
+  <link rel="stylesheet" href="./styles.css?v=125" />
 </head>
 <body>
   <!-- Custom Magnetic Sundial Gilded Cursor -->
@@ -408,10 +411,10 @@
 
   <script src="./libs/three.min.js"></script>
   <script src="./libs/gsap.min.js"></script>
-  <script src="./assets/web_manifest.js?v=124"></script>
-  <script src="./cultural_data.js?v=124"></script>
-  <script src="./audio_synth.js?v=124"></script>
-  <script src="./portal_worlds.js?v=124"></script>
-  <script src="./app3d.js?v=124"></script>
+  <script src="./assets/web_manifest.js?v=125"></script>
+  <script src="./cultural_data.js?v=125"></script>
+  <script src="./audio_synth.js?v=125"></script>
+  <script src="./portal_worlds.js?v=125"></script>
+  <script src="./app3d.js?v=125"></script>
 </body>
 </html>

@@ -1361,6 +1361,53 @@ html.is-mobile-device .hud-ruler-right {
   background: rgba(190, 51, 40, 0.55);
 }
 
+/* Minimalist Edition Bottom-Left Placard: Only Seal + Solar Term + Scene Title + Brief 1-Line Location/Flora */
+html.is-minimal-edition .detail-caption {
+  max-width: fit-content;
+  padding: 10px 20px 10px 13px;
+  gap: 13px;
+}
+
+html.is-minimal-edition .dc-jinshi-seal {
+  width: 44px;
+  height: 64px;
+}
+
+html.is-minimal-edition .dc-eyebrow-row,
+html.is-minimal-edition .dc-latin-sub,
+html.is-minimal-edition .dc-star-sparkle,
+html.is-minimal-edition .dc-pentads,
+html.is-minimal-edition .dc-vertical-couplet {
+  display: none !important;
+}
+
+html.is-minimal-edition .dc-graphic-title-row {
+  gap: 11px;
+}
+
+html.is-minimal-edition .dc-term-display {
+  font-size: 26px;
+  letter-spacing: 4px;
+}
+
+html.is-minimal-edition .dc-sep-line {
+  width: 14px;
+}
+
+html.is-minimal-edition .dc-title-serif {
+  font-size: 17px;
+  letter-spacing: 3.5px;
+}
+
+html.is-minimal-edition .dc-plaque {
+  display: block;
+  margin-top: 5px;
+  font-size: 11.5px;
+  letter-spacing: 2px;
+  color: rgba(236, 226, 208, 0.84);
+  white-space: nowrap;
+}
+
 .detail-action-dock {
   position: absolute;
   bottom: 28px;
@@ -1844,6 +1891,36 @@ html.is-mobile-device .hud-ruler-right {
     margin-top: 2px;
     max-width: none;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html.is-minimal-edition .detail-caption {
+    max-width: none;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+
+  html.is-minimal-edition .dc-jinshi-seal {
+    width: 34px;
+    height: 50px;
+  }
+
+  html.is-minimal-edition .dc-term-display {
+    font-size: 20px;
+    letter-spacing: 2.5px;
+  }
+
+  html.is-minimal-edition .dc-title-serif {
+    font-size: 13.5px;
+    letter-spacing: 2px;
+  }
+
+  html.is-minimal-edition .dc-plaque {
+    display: block;
+    margin-top: 3px;
+    font-size: 10px;
+    letter-spacing: 1px;
     overflow: hidden;
     text-overflow: ellipsis;
   }

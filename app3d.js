@@ -1691,7 +1691,10 @@
     document.getElementById("dc-latin-word").textContent = item.latinWord || "";
     document.getElementById("dc-title-serif").textContent = item.title;
     document.getElementById("dc-pentads").textContent = item.pentads || "";
-    document.getElementById("dc-plaque").textContent = `${item.location} · ${item.plaqueSpec}`;
+    const isMinimalEd = document.documentElement.classList.contains("is-minimal-edition");
+    document.getElementById("dc-plaque").textContent = isMinimalEd
+      ? (item.shortSummary || `${item.location}`)
+      : `${item.location} · ${item.plaqueSpec}`;
 
     const sealEl = document.getElementById("dc-seal-img");
     if (sealEl && BUNDLE[`seal_${item.key}`]) {
