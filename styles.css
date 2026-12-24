@@ -570,13 +570,12 @@ html.is-mobile-device .hud-ruler-right {
 }
 
 .kv-jinshi-seal-wrap {
-  width: 62px;
-  height: 84px;
+  width: 64px;
+  height: 86px;
   margin-top: 2px;
-  padding: 3px;
-  background: rgba(244, 236, 224, 0.92);
-  border-radius: 2px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75), 0 0 18px rgba(190, 51, 40, 0.25);
+  padding: 0;
+  background: transparent;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 12px rgba(190, 51, 40, 0.28));
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1223,14 +1222,13 @@ html.is-mobile-device .hud-ruler-right {
 }
 
 .dc-jinshi-seal {
-  width: 54px;
-  height: 80px;
-  padding: 3px;
-  background: rgba(244, 236, 224, 0.94);
-  border-radius: 2px;
+  width: 56px;
+  height: 82px;
+  padding: 0;
+  background: transparent;
   object-fit: contain;
   flex-shrink: 0;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.78));
 }
 
 .dc-eyebrow-row {
@@ -1654,9 +1652,9 @@ html.is-mobile-device .hud-ruler-right {
   }
 
   .kv-jinshi-seal-wrap {
-    width: 38px;
-    height: 52px;
-    padding: 2px;
+    width: 42px;
+    height: 58px;
+    padding: 0;
   }
 
   .kv-main-title {

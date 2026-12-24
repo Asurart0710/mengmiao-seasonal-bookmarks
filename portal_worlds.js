@@ -135,10 +135,10 @@
   }
 
   function createLive2DArticulatedBoughGeometry(dz, camDist0, rootY) {
-    // High-density 48x48 mesh covering upper 1000 x 1200 px of portal (W0 = 2.375, H0 = 2.850, Yc0 = +1.425)
-    // Enables silky multi-joint sinusoidal wave bending along every hanging garland & branch!
-    const W0 = 2.375, H0 = 2.850, Yc0 = 1.425;
-    const geom = new THREE.PlaneGeometry(W0, H0, 48, 48);
+    // High-density 48x60 mesh covering upper 1000 x 1500 px of portal (W0 = 2.375, H0 = 3.5625, Yc0 = +1.06875)
+    // Accommodates heavy, low-hanging blossom & leaf boughs veiling half the building with >200px bottom safety margin!
+    const W0 = 2.375, H0 = 3.5625, Yc0 = 1.06875;
+    const geom = new THREE.PlaneGeometry(W0, H0, 48, 60);
     const pos = geom.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const lx = pos.getX(i);
@@ -587,10 +587,8 @@
     ctx.restore();
 
     if (sealImg) {
-      const sx = 114, sy = 1954, sw = 138, sh = 208;
+      const sx = 110, sy = 1948, sw = 148, sh = 218;
       ctx.drawImage(sealImg, sx, sy, sw, sh);
-      bctx.fillStyle = "rgb(96,96,96)";
-      bctx.fillRect(sx + 2, sy + 2, sw - 4, sh - 4);
     }
 
     const normalCv = heightCanvasToNormalCanvas(hgtCv, 1.2);
