@@ -363,14 +363,18 @@
 
       panoColumnsEl.appendChild(col);
 
-      const flakes = Array.from({ length: 18 }, () => ({
+      const flakes = Array.from({ length: 16 }, (_, fIdx) => ({
         x: Math.random() * 400,
         y: Math.random() * 900,
-        s: 3.6 + Math.random() * 5.2,
-        vy: 0.45 + Math.random() * 0.85,
-        vx: (Math.random() - 0.5) * 0.45,
+        s: 0.76 + Math.random() * 0.52,
+        vy: 0.42 + Math.random() * 0.76,
+        vx: (Math.random() - 0.5) * 0.42,
         rot: Math.random() * 6.28,
-        vr: (Math.random() - 0.5) * 0.03
+        vr: (Math.random() - 0.5) * 0.024,
+        tumble: Math.random() * 6.28,
+        vt: 0.015 + Math.random() * 0.022,
+        alpha: 0.78 + Math.random() * 0.20,
+        variant: (item.key === "winter" && fIdx % 4 >= 2) ? 2 : (fIdx % 3)
       }));
       panoCanvases.push({ canvas: pCanvas, key: item.key, flakes });
     });
@@ -415,38 +419,26 @@
       }
       const ctx = cv.getContext("2d");
       ctx.clearRect(0, 0, cv.width, cv.height);
+      const baseLeafPx = cv.width < 140 ? 17.5 : 25.5;
       pc.flakes.forEach((f) => {
         f.y += f.vy;
-        f.x += f.vx + Math.sin(f.y * 0.015) * 0.35;
+        f.x += f.vx + Math.sin(f.y * 0.014 + f.variant) * 0.36;
         f.rot += f.vr;
-        if (f.y > cv.height + 16) {
-          f.y = -12;
+        f.tumble += f.vt;
+        if (f.y > cv.height + 24) {
+          f.y = -22;
           f.x = Math.random() * cv.width;
         }
+        const spriteImg = images[`petal_${pc.key}_${f.variant}`];
+        const drawSz = baseLeafPx * f.s;
         ctx.save();
         ctx.translate(f.x, f.y);
         ctx.rotate(f.rot);
-        if (pc.key === "spring") {
-          ctx.strokeStyle = "rgba(255,252,245,0.85)";
-          ctx.lineWidth = 1.4;
-          for (let k = 0; k < 4; k++) {
-            ctx.rotate(Math.PI / 2);
-            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, f.s * 1.15); ctx.stroke();
-          }
-        } else if (pc.key === "summer") {
-          ctx.fillStyle = "rgba(250,244,205,0.82)";
-          ctx.beginPath(); ctx.ellipse(0, 0, f.s * 0.55, f.s * 0.85, 0, 0, Math.PI * 2); ctx.fill();
-        } else if (pc.key === "autumn") {
-          ctx.fillStyle = "rgba(244,190,58,0.9)";
-          ctx.beginPath();
-          ctx.moveTo(0, f.s);
-          ctx.quadraticCurveTo(-f.s, 0, -f.s * 1.15, -f.s * 0.6);
-          ctx.quadraticCurveTo(0, -f.s * 1.1, f.s * 1.15, -f.s * 0.6);
-          ctx.quadraticCurveTo(f.s, 0, 0, f.s);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = "rgba(245,250,255,0.88)";
-          ctx.beginPath(); ctx.arc(0, 0, f.s * 0.44, 0, Math.PI * 2); ctx.fill();
+        // Natural 3D tumbling foreshortening as watercolor blossom/leaf drifts in the courtyard breeze!
+        ctx.scale(1.0, 0.56 + 0.44 * Math.cos(f.tumble));
+        ctx.globalAlpha = f.alpha;
+        if (spriteImg) {
+          ctx.drawImage(spriteImg, -drawSz * 0.5, -drawSz * 0.5, drawSz, drawSz);
         }
         ctx.restore();
       });
@@ -903,8 +895,25 @@
     scene.userData.goldRimLight = goldRimLight;
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const typeToSeasonKey = {
+      fringe: "spring",
+      sophora: "summer",
+      ginkgo: "autumn",
+      snow: "winter"
+    };
     ["fringe", "sophora", "ginkgo", "snow"].forEach((pt) => {
-      particleTexMap[pt] = createParticleSpriteTexture(pt);
+      const sk = typeToSeasonKey[pt];
+      const arr = [];
+      for (let v = 0; v < 3; v++) {
+        const im = images[`petal_${sk}_${v}`];
+        if (im) {
+          const t = new THREE.CanvasTexture(im);
+          t.encoding = THREE.sRGBEncoding;
+          t.anisotropy = maxAniso;
+          arr.push(t);
+        }
+      }
+      particleTexMap[pt] = arr.length ? arr : [createParticleSpriteTexture(pt)];
     });
 
     textures.book_stack = new THREE.CanvasTexture(images["book_stack"]);
@@ -1371,12 +1380,13 @@
     ambientParticlesGroup.renderOrder = 10;
     scene.add(ambientParticlesGroup);
 
-    const ambGeo = new THREE.PlaneGeometry(0.14, 0.14);
+    const initAmbArr = Array.isArray(particleTexMap["fringe"]) ? particleTexMap["fringe"] : [particleTexMap["fringe"]];
+    const ambGeo = new THREE.PlaneGeometry(0.18, 0.18);
     for (let i = 0; i < 40; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        map: particleTexMap["fringe"],
+        map: initAmbArr[i % initAmbArr.length],
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.78,
         side: THREE.DoubleSide,
         depthWrite: false
       });
@@ -1441,9 +1451,11 @@
 
     tasselGroup.userData.cordMat.color.setHex(item.cordColor);
 
-    const pTex = particleTexMap[item.particleType];
-    ambientParticlesGroup.children.forEach((m) => {
-      m.material.map = pTex;
+    const pTexRaw = particleTexMap[item.particleType];
+    const pTexArr = Array.isArray(pTexRaw) ? pTexRaw : [pTexRaw];
+    ambientParticlesGroup.children.forEach((m, mIdx) => {
+      const vIdx = (item.particleType === "snow" && mIdx % 4 >= 2) ? 2 : (mIdx % pTexArr.length);
+      m.material.map = pTexArr[vIdx % pTexArr.length];
       m.material.needsUpdate = true;
     });
 
@@ -1490,14 +1502,16 @@
   // 5. SURFACE-PEELING LEAF DISSOLVE & POETIC BREEZE PETAL STREAM
   // =========================================================================
   function spawnCurlVortexStorm(particleType, mode, windDirX, dissolveDuration) {
-    const pTex = particleTexMap[particleType];
-    const geo = new THREE.PlaneGeometry(0.24, 0.24);
+    const pTexRaw = particleTexMap[particleType];
+    const pTexArr = Array.isArray(pTexRaw) ? pTexRaw : [pTexRaw];
+    const geo = new THREE.PlaneGeometry(0.28, 0.28);
     const count = mode === "dissolve" ? 185 : 115;
     const dur = dissolveDuration || 1.72;
 
     for (let i = 0; i < count; i++) {
+      const vIdx = (particleType === "snow" && i % 4 >= 2) ? 2 : (i % pTexArr.length);
       const mat = new THREE.MeshBasicMaterial({
-        map: pTex,
+        map: pTexArr[vIdx % pTexArr.length],
         transparent: true,
         opacity: 0.96,
         side: THREE.DoubleSide,
@@ -2110,8 +2124,7 @@
       if (isInspecting) {
         exitInspectMode(false);
       } else {
-        // Zoom directly into whichever vertical zone of the bookmark the user double-clicked!
-        const zTarget = pointerNDC.y > 0.25 ? "top" : (pointerNDC.y < -0.22 ? "bot" : "mid");
+        const zTarget = pointerNDC.y < 0.0 ? "bot" : "full";
         AUDIO.playChime(720, 0.05);
         focusBookmarkZone(zTarget);
       }
@@ -2303,7 +2316,7 @@
             exitInspectMode(false);
           } else {
             const tapNdcY = -(ct.clientY / window.innerHeight) * 2 + 1;
-            const zTarget = tapNdcY > 0.25 ? "top" : (tapNdcY < -0.15 ? "bot" : "mid");
+            const zTarget = tapNdcY < 0.0 ? "bot" : "full";
             AUDIO.playChime(720, 0.04);
             focusBookmarkZone(zTarget);
           }

@@ -958,11 +958,10 @@ html.is-mobile-device .hud-ruler-right {
   right: 36px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 13px;
+  gap: 9px;
+  padding: 5px 14px;
   background: rgba(10, 10, 14, 0.86);
   border: 1px solid rgba(232, 199, 132, 0.28);
-  border-right: 2px solid var(--cinnabar);
   pointer-events: none;
 }
 
@@ -1558,87 +1557,74 @@ html.is-mobile-device .hud-ruler-right {
     letter-spacing: 1px;
   }
 
-  /* 2. Mobile 2x2 Seamless Four-Season Grid Panorama (preserves ~1:2.2 vertical scroll proportion & full horizontal plaques!) */
+  /* 2. Mobile 4 Seamless Full-Height Vertical Bookmarks Side-by-Side ("手机版也是竖向4个书签", uniform 100% height!) */
   .pano-columns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    height: 100%;
   }
 
   .pano-seam-svg {
-    display: none;
+    display: block;
   }
 
   .pano-col {
-    flex: none;
-    width: 100%;
+    flex: 1 1 25%;
+    width: 25%;
     height: 100%;
-    border-right: 1px solid rgba(214, 176, 104, 0.26);
-    border-bottom: 1px solid rgba(214, 176, 104, 0.26);
-  }
-
-  .pano-col:nth-child(2n) {
-    border-right: none;
-  }
-
-  .pano-col:nth-child(n+3) {
+    border-right: 1px solid rgba(214, 176, 104, 0.24);
     border-bottom: none;
+  }
+
+  .pano-col:last-child {
+    border-right: none;
   }
 
   .pano-columns:hover .pano-col,
   .pano-columns .pano-col:hover {
-    flex: none;
+    flex: 1 1 25%;
     filter: none;
   }
 
+  /* Locked to 50% 14% matching GLSL getCssExactCoverUV for 0.00px transition alignment! */
   .pano-bg {
-    object-position: 50% 16%;
+    object-position: 50% 14%;
   }
 
   .pano-col-tag {
-    top: calc(48px + env(safe-area-inset-top, 0px));
-    right: 9px;
-    padding: 7px 6px 10px;
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    padding: 8px 5px 12px;
     gap: 5px;
-  }
-
-  .pano-col:nth-child(n+3) .pano-col-tag {
-    top: 10px;
+    background: linear-gradient(180deg, rgba(8, 8, 11, 0.88) 0%, rgba(8, 8, 11, 0.64) 82%, rgba(8, 8, 11, 0) 100%);
   }
 
   .pano-tag-eave {
-    width: 26px;
+    width: 24px;
     height: 7px;
   }
 
   .pano-vert-term {
-    font-size: 19px;
+    font-size: 18px;
     letter-spacing: 3px;
   }
 
-  .pano-vert-latin {
-    font-size: 7px;
-    letter-spacing: 1.5px;
+  .pano-vert-latin,
+  .pano-enter-hint {
+    display: none !important;
+  }
+
+  .pano-phase-dots {
+    gap: 2.5px;
+    font-size: 5.5px;
   }
 
   .pano-vert-loc {
-    font-size: 9.5px;
-    letter-spacing: 2px;
-  }
-
-  .pano-enter-hint {
-    opacity: 0.92;
-    transform: none;
-    top: auto;
-    bottom: 10px;
-    left: 10px;
-    padding: 3px 8px;
-    font-size: 9.5px;
-    letter-spacing: 1.5px;
-  }
-
-  .pano-col:nth-child(n+3) .pano-enter-hint {
-    display: none;
+    font-size: 9px;
+    letter-spacing: 1.8px;
   }
 
   /* Compact Bottom Home Editorial KV Bar */
@@ -1901,14 +1887,14 @@ html.is-mobile-device .hud-ruler-right {
 
   .insp-zone-pills {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
   }
 
   .insp-pill {
-    padding: 5px 2px;
-    font-size: 10.5px;
-    letter-spacing: 0.5px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    letter-spacing: 2px;
     text-align: center;
   }
 

@@ -349,19 +349,23 @@
       nearMesh.renderOrder = 3.5;
       wGrp.add(nearMesh);
 
-      // 6) 42 Multi-Depth Wind-Responsive 3D Fluttering Watercolor Petals & Golden Ginkgo Leaves
+      // 6) 42 Multi-Depth Wind-Responsive 3D Fluttering Watercolor Botanical Specimens (3 distinct variants per season!)
       const pGroup = new THREE.Group();
-      const pGeo = new THREE.PlaneGeometry(0.088, 0.088);
-      const pMat = applyPortalStencil(new THREE.MeshBasicMaterial({
-        map: particleTexMap[item.particleType],
-        transparent: true,
-        opacity: 0.90,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      }));
+      const pGeo = new THREE.PlaneGeometry(0.118, 0.118);
+      const rawVar = particleTexMap[item.particleType];
+      const texVariants = Array.isArray(rawVar) ? rawVar : [rawVar];
+      const pMats = texVariants.map((tVar) =>
+        applyPortalStencil(new THREE.MeshBasicMaterial({
+          map: tVar,
+          transparent: true,
+          opacity: 0.94,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        }))
+      );
       const depthSlots = [-0.38, -0.28, -0.18, -0.08, -0.015];
       for (let i = 0; i < 42; i++) {
-        const pm = new THREE.Mesh(pGeo, pMat);
+        const pm = new THREE.Mesh(pGeo, pMats[i % pMats.length]);
         pm.renderOrder = 3.44;
         const sc = 0.72 + (i % 5) * 0.16;
         pm.scale.setScalar(sc);
